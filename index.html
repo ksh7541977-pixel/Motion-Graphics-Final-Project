@@ -25,6 +25,11 @@
       background: #000;
       overflow: hidden;
       font-family: sans-serif;
+      touch-action: none;
+    }
+
+    button {
+      touch-action: manipulation;
     }
 
     /* z-index: LocAR 3D 캔버스가 999 이므로 화면 UI 는 그보다 크게 둡니다 */
@@ -71,7 +76,6 @@
       color: #222;
       font-size: 14px;
       font-weight: bold;
-      touch-action: manipulation;
     }
 
     #controls {
@@ -93,7 +97,6 @@
       color: white;
       font-size: 13px;
       white-space: nowrap;
-      touch-action: manipulation;
     }
   </style>
 </head>
@@ -131,7 +134,7 @@
       videoFile: "./background.mp4", // 영상 변경시 여기!!!
 
       modelSize: 4.0,       // 모델의 가장 긴 변을 이 길이(m)로 자동 맞춤 (마커 버전과 같은 방식)
-      eyeHeight: 1.4,       // 폰을 든 높이(m) 사람의 시선값!!! 
+      eyeHeight: 1.4,       // 폰을 든 높이(m) 사람의 시선값!!!
       lift: 0.15,            // 바닥에서 오브젝트를 띄우는 높이(m). 0 이면 바닥에 닿는다!!! 피하자!!! 파묻힐 수 있음!
 
       panelWidth: 3.0,      // 이미지/영상 가로 길이(m)
@@ -163,6 +166,11 @@
 
     const camWorld = new THREE.Vector3();
     const objWorld = new THREE.Vector3();
+
+    // 한 손가락 모델 회전 상태
+    let isDraggingModel = false;
+    let lastTouchX = 0;
+    const rotateSpeed = 0.01;
 
 
     // 유틸
@@ -267,7 +275,7 @@
       videoState.video = video;
 
       video.addEventListener("loadedmetadata", () => {
-        if (videoState.video !== video) return;           
+        if (videoState.video !== video) return;
         if (!video.videoWidth || !video.videoHeight) {
           entry.fail.video = true;
           clearVideo();
@@ -350,19 +358,20 @@
     }
 
     function addEntry(o) {
-      const root = new THREE.Group();      
-      const content = new THREE.Group();   
+      const root = new THREE.Group();
+      const content = new THREE.Group();
       content.position.y = -cfg.eyeHeight;
       root.add(content);
 
-      const panels = new THREE.Group();   
+      const panels = new THREE.Group();
       content.add(panels);
 
       const entry = {
         o, root, content, panels,
+        modelRotateGroup: null,
         imagePlane: null, imgH: 0,
         videoPlane: null, videoH: 0,
-        hasModel: false,                   
+        hasModel: false,
         disposed: false,
         fail: { model: false, image: false, video: false }
       };
@@ -392,12 +401,16 @@
 
           model.position.set(-center.x, -box.min.y, -center.z);
 
+          const modelRotateGroup = new THREE.Group();
+          modelRotateGroup.position.y = o.lift;
+          content.add(modelRotateGroup);
+
           const fit = new THREE.Group();
           fit.scale.setScalar(o.modelSize / maxDimension);
-          fit.position.y = o.lift;
           fit.add(model);
-          content.add(fit);
+          modelRotateGroup.add(fit);
 
+          entry.modelRotateGroup = modelRotateGroup;
           entry.hasModel = true;
           layoutPanels(entry);
         },
@@ -556,6 +569,37 @@
       }
 
     }
+
+    // 한 손가락 좌우 드래그로 3D 모델 회전
+    window.addEventListener("touchstart", (e) => {
+      if (e.target.closest("button")) return;
+      if (e.touches.length === 1) {
+        isDraggingModel = true;
+        lastTouchX = e.touches[0].clientX;
+      } else {
+        isDraggingModel = false;
+      }
+    }, { passive: true });
+
+    window.addEventListener("touchmove", (e) => {
+      if (!isDraggingModel || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - lastTouchX;
+      lastTouchX = e.touches[0].clientX;
+
+      active.forEach((entry) => {
+        if (entry.modelRotateGroup) {
+          entry.modelRotateGroup.rotation.y += dx * rotateSpeed;
+        }
+      });
+    }, { passive: true });
+
+    window.addEventListener("touchend", () => {
+      isDraggingModel = false;
+    });
+
+    window.addEventListener("touchcancel", () => {
+      isDraggingModel = false;
+    });
 
     startAR();
 
